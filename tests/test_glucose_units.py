@@ -8,7 +8,12 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from homeassistant.config_entries import SOURCE_USER, ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import (
+    SOURCE_USER,
+    ConfigEntry,
+    ConfigEntryDisabler,
+    ConfigEntryState,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
@@ -489,6 +494,102 @@ class TestNocturneChangesItsUnitLater:
         assert unit_issues(reauth_hass) == []
 
 
+class TestWhatAReviewFound:
+    """One test for each fault that a review of the setting found."""
+
+    @pytest.mark.parametrize(
+        ("options", "setting", "expected"),
+        [(FIXED_MMOL, GLUCOSE_UNITS_MGDL, (120.0, MGDL)), ({}, GLUCOSE_UNITS_MMOL, (6.7, MMOL))],
+    )
+    async def test_a_deleted_entity_comes_back_in_the_new_unit(
+        self, reauth_hass, stubs, options, setting, expected
+    ):
+        entry = make_entry(expires_in=3600, options=options)
+        await set_up(reauth_hass, entry)
+        er.async_get(reauth_hass).async_remove(GLUCOSE)
+        await settle(reauth_hass)
+        states = async_capture_events(reauth_hass, "state_changed")
+
+        await confirm(reauth_hass, await save_options(reauth_hass, entry, setting))
+        assert shown(reauth_hass) == expected
+        assert {
+            e.data["new_state"].attributes["unit_of_measurement"]
+            for e in states
+            if e.data["entity_id"] == GLUCOSE and e.data["new_state"]
+        } == {expected[1]}
+        assert registered(reauth_hass).unit_of_measurement == expected[1]
+        assert await reauth_hass.config_entries.async_reload(entry.entry_id)
+        await settle(reauth_hass)
+        assert shown(reauth_hass) == expected
+
+    @pytest.mark.parametrize("options", [FIXED_MMOL, SAME_MMOL])
+    async def test_a_downgrade_that_drops_the_setting_does_not_change_the_unit(
+        self, reauth_hass, stubs, options
+    ):
+        entry = make_entry(expires_in=3600, options=options)
+        await set_up(reauth_hass, entry)
+        # What the options of the version before the setting store.
+        reauth_hass.config_entries.async_update_entry(entry, options={CONF_NOTIFY_SERVICES: []})
+
+        assert await reauth_hass.config_entries.async_reload(entry.entry_id)
+        await settle(reauth_hass)
+
+        assert shown(reauth_hass) == (6.7, MMOL)
+        assert entry.options == {CONF_NOTIFY_SERVICES: [], **options}
+
+    @pytest.fixture
+    async def told(self, reauth_hass, stubs) -> ConfigEntry:
+        """An entry whose person was told that Nocturne uses mmol/L."""
+        entry = make_entry(expires_in=3600, options=SAME_MGDL)
+        client = make_api_client()
+        client.get_glucose_unit.return_value = MMOL
+        stubs.clients[INSTANCE_URL] = client
+        await set_up(reauth_hass, entry)
+        await settle(reauth_hass)
+        assert len(unit_issues(reauth_hass)) == 1
+        return entry
+
+    async def test_the_message_closes_after_the_change_without_an_answer(
+        self, reauth_hass, stubs, told
+    ):
+        stubs.clients[INSTANCE_URL].get_glucose_unit.return_value = None
+        result = await save_options(reauth_hass, told, GLUCOSE_UNITS_SAME, read=MMOL)
+        await confirm(reauth_hass, result)
+        assert unit_issues(reauth_hass) == []
+
+    async def test_the_message_closes_while_the_server_is_down(self, reauth_hass, stubs, told):
+        stubs.clients[INSTANCE_URL].get_latest_glucose.side_effect = OSError
+        await save_options(reauth_hass, told, GLUCOSE_UNITS_MGDL)
+        assert told.state is ConfigEntryState.SETUP_RETRY
+        assert unit_issues(reauth_hass) == []
+
+    async def test_the_message_closes_when_the_entry_is_disabled(self, reauth_hass, told):
+        await reauth_hass.config_entries.async_set_disabled_by(
+            told.entry_id, ConfigEntryDisabler.USER
+        )
+        await settle(reauth_hass)
+        assert unit_issues(reauth_hass) == []
+
+    async def test_a_change_while_the_not_read_form_is_open_is_confirmed(self, reauth_hass, stubs):
+        entry = make_entry(expires_in=3600)
+        await set_up(reauth_hass, entry)
+        waiting = await save_options(reauth_hass, entry, GLUCOSE_UNITS_SAME, read=None)
+        await confirm(reauth_hass, await save_options(reauth_hass, entry, GLUCOSE_UNITS_MMOL))
+
+        result = await confirm(reauth_hass, waiting)
+        assert result["step_id"] == "confirm_unit"
+        assert shown(reauth_hass) == (6.7, MMOL)
+
+    async def test_an_alert_with_an_unusable_reading_is_still_sent(self, reauth_hass, stubs):
+        await set_up(reauth_hass, make_entry(expires_in=3600))
+        assert await alert_message(reauth_hass, stubs, glucoseValue="high") == "Urgent Low"
+
+    async def test_an_empty_answer_is_an_unread_unit(self):
+        with patch("custom_components.nocturne.api.StatusApi") as api:
+            api.return_value.status_get_status.return_value = None
+            assert await NocturneApiClient(INSTANCE_URL).get_glucose_unit() is None
+
+
 class TestReadingTheUnit:
     @pytest.mark.parametrize(
         ("settings", "unit"),
@@ -516,7 +617,7 @@ class TestReadingTheUnit:
 
     @pytest.mark.parametrize(
         "error",
-        [ApiException(status=500), MaxRetryError(None, "/"), OSError(), TimeoutError(), ValueError()],
+        [ApiException(status=500), MaxRetryError(None, "/"), OSError(), TimeoutError(), ValueError(), LookupError()],
     )
     async def test_a_failed_read_is_none(self, error):
         with patch("custom_components.nocturne.api.StatusApi") as api:
@@ -532,6 +633,10 @@ class TestReadingTheUnit:
         (55, MMOL, "3.1 mmol/L"),
         (180, MMOL, "10.0 mmol/L"),
         (0, MMOL, "0.0 mmol/L"),
+        ("55", MMOL, "3.1 mmol/L"),
+        ("high", MGDL, None),
+        (float("nan"), MGDL, None),
+        (None, MGDL, None),
     ],
 )
 def test_rounding_of_the_alert_text(mgdl, unit, text):

@@ -105,13 +105,14 @@ class NocturneApiClient:
 
         def _call() -> str | None:
             with self._client() as client:
-                settings = StatusApi(client).status_get_status().settings or {}
-                return _parse_glucose_unit(settings.get("units"))
+                status = StatusApi(client).status_get_status()
+                settings = status.settings if status is not None else None
+                return _parse_glucose_unit((settings or {}).get("units"))
 
         try:
             async with asyncio.timeout(GLUCOSE_UNIT_TIMEOUT_SECONDS):
                 return await asyncio.to_thread(_call)
-        except (OpenApiException, HTTPError, OSError, ValueError) as err:
+        except (OpenApiException, HTTPError, OSError, ValueError, LookupError) as err:
             _LOGGER.debug("Could not read the glucose unit of Nocturne: %s", type(err).__name__)
             return None
 

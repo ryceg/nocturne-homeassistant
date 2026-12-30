@@ -57,7 +57,7 @@
       },
       "confirm_unit": {
         "title": "Change glucose to {new_unit}?",
-        "description": "Check your automations first. A limit such as 70 means something else in mmol/L.\n\nGlucose sensors and alert texts change from {current_unit} to {new_unit} when you submit. To change nothing, close this window."
+        "description": "Check your automations first. A limit such as 70 means something else in mmol/L.\n\nGlucose sensors and alert texts change from {current_unit} to {new_unit} when you submit. The history graph keeps earlier points as they were recorded, so for some days it shows the old numbers beside the new ones. Long-term statistics are converted.\n\nTo change nothing, close this window."
       },
       "unit_not_read": {
         "title": "Glucose units",

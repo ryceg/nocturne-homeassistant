@@ -13,6 +13,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
@@ -201,6 +202,18 @@ class NocturneSensor(CoordinatorEntity, SensorEntity):
             "manufacturer": "Nocturne",
         }
 
+    async def async_added_to_hass(self) -> None:
+        """Take the unit of the setting before the first state is written."""
+        await super().async_added_to_hass()
+        if self.device_class is SensorDeviceClass.BLOOD_GLUCOSE_CONCENTRATION:
+            async_apply_unit(self.hass, self.entity_id, self._attr_suggested_unit_of_measurement)
+            registry = er.async_get(self.hass)
+            entity = registry.async_get(self.entity_id)
+            if entity is not None and entity.unit_of_measurement != self.unit_of_measurement:
+                registry.async_update_entity(
+                    self.entity_id, unit_of_measurement=self.unit_of_measurement
+                )
+
     @property
     def native_value(self) -> Any:
         if self.coordinator.data is None:
@@ -222,9 +235,6 @@ async def async_setup_entry(
     """Set up every Nocturne sensor; each stays unavailable until its data arrives."""
     data = entry.runtime_data
     unit = glucose_unit(entry.options)
-    for desc in ALL_SENSORS:
-        if desc.device_class is SensorDeviceClass.BLOOD_GLUCOSE_CONCENTRATION:
-            async_apply_unit(hass, f"{entry.entry_id}_{desc.key}", unit)
     async_add_entities(
         NocturneSensor(
             data.glucose_coordinator

@@ -30,7 +30,13 @@ from .const import (
     missing_scopes,
 )
 from .coordinator import DeviceCoordinator, GlucoseCoordinator
-from .glucose_units import async_delete_unit_issue, async_watch_nocturne_unit, glucose_unit
+from .glucose_units import (
+    async_delete_unit_issue,
+    async_keep_setting,
+    async_watch_nocturne_unit,
+    async_withdraw_outdated_unit_issue,
+    glucose_unit,
+)
 from .services import async_setup_services
 from .signalr import NocturneSignalRClient
 
@@ -64,6 +70,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: NocturneConfigEntry) -> bool:
     """Set up Nocturne from a config entry."""
+    async_keep_setting(hass, entry)
+    async_withdraw_outdated_unit_issue(hass, entry)
     base_url = entry.data[CONF_INSTANCE_URL]
 
     # Re-register the OAuth implementation so it survives restarts.
@@ -143,6 +151,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: NocturneConfigEntry) ->
     """Unload a config entry."""
     if unload_ok := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         await entry.runtime_data.signalr_client.stop()
+        if entry.disabled_by is not None:
+            async_delete_unit_issue(hass, entry)
     return unload_ok
 
 

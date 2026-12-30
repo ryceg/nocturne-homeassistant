@@ -35,6 +35,7 @@ The setting applies to the Current Glucose and Predicted BG sensors and to the t
 - If the unit changes in Nocturne later, nothing changes here. A message in the repairs of Home Assistant tells you, and you decide.
 - If the unit of Nocturne cannot be read, the unit stays as it is. A new setup then starts in mg/dL.
 - Nocturne servers from before 16 October 2026 can report mg/dL although the site uses mmol/L. Choose mmol/L then.
+- After a change, the history graph of Home Assistant keeps earlier points as they were recorded and draws them on the new scale, until the recorder deletes them (10 days by default). Long-term statistics are converted.
 - A unit that you set on one entity in Home Assistant stays.
 - The `glucose_value` of the `nocturne_alert` event is always mg/dL.
 

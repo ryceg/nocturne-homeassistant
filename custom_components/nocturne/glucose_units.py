@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
+from math import isfinite
 from typing import Any
 
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
@@ -22,6 +23,7 @@ from .api import NocturneApiClient
 from .const import (
     CONF_APPLIED_GLUCOSE_UNIT,
     CONF_GLUCOSE_UNITS,
+    CONF_KEPT_GLUCOSE_UNITS,
     DOMAIN,
     GLUCOSE_UNITS_MGDL,
     GLUCOSE_UNITS_MMOL,
@@ -56,25 +58,49 @@ def glucose_unit(options: Mapping[str, Any]) -> str:
     return FIXED_UNITS.get(setting, MGDL)
 
 
-def glucose_text(mgdl: float, unit: str) -> str:
-    """Return a mg/dL reading as text in ``unit``, with the unit."""
+def glucose_text(mgdl: Any, unit: str) -> str | None:
+    """Return a mg/dL reading as text in ``unit``, with the unit. None when it is no number."""
+    try:
+        mgdl = float(mgdl)
+    except (TypeError, ValueError):
+        return None
+    if not isfinite(mgdl):
+        return None
     if unit == MMOL:
-        return f"{BloodGlucoseConcentrationConverter.convert(float(mgdl), MGDL, MMOL):.1f} {MMOL}"
-    return f"{float(mgdl):.0f} {MGDL}"
+        return f"{BloodGlucoseConcentrationConverter.convert(mgdl, MGDL, MMOL):.1f} {MMOL}"
+    return f"{mgdl:.0f} {MGDL}"
 
 
 @callback
-def async_apply_unit(hass: HomeAssistant, unique_id: str, unit: str) -> None:
-    """Give an entity that is registered already the unit of the setting.
+def async_keep_setting(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Keep a copy of the setting in the entry data, and put it back when the options lost it.
+
+    A version from before the setting replaces all options when they are saved. After a downgrade
+    and an update the unit would otherwise fall back to mg/dL without the person knowing.
+    """
+    keys = (CONF_GLUCOSE_UNITS, CONF_APPLIED_GLUCOSE_UNIT)
+    if CONF_GLUCOSE_UNITS in entry.options:
+        kept = {key: entry.options[key] for key in keys if key in entry.options}
+        if entry.data.get(CONF_KEPT_GLUCOSE_UNITS) != kept:
+            hass.config_entries.async_update_entry(
+                entry, data={**entry.data, CONF_KEPT_GLUCOSE_UNITS: kept}
+            )
+    elif kept := entry.data.get(CONF_KEPT_GLUCOSE_UNITS):
+        hass.config_entries.async_update_entry(entry, options={**entry.options, **kept})
+
+
+@callback
+def async_apply_unit(hass: HomeAssistant, entity_id: str, unit: str) -> None:
+    """Give a registered entity the unit of the setting.
 
     Home Assistant reads the suggested unit of an entity only when it first registers it. This
-    runs at every setup, so a restart between saving the setting and saving the registry heals.
+    runs whenever the entity is added, so a restart between saving the setting and saving the
+    registry heals, and so does an entity that comes back from the deleted ones.
     """
     registry = er.async_get(hass)
-    entity_id = registry.async_get_entity_id(SENSOR_DOMAIN, DOMAIN, unique_id)
-    if entity_id is None:
+    if (entity := registry.async_get(entity_id)) is None:
         return
-    stored = registry.entities[entity_id].options.get(SUGGESTED_UNIT_OPTIONS, {})
+    stored = entity.options.get(SUGGESTED_UNIT_OPTIONS, {})
     if stored.get(SUGGESTED_UNIT, MGDL) != unit:
         registry.async_update_entity_options(
             entity_id, SUGGESTED_UNIT_OPTIONS, {**stored, SUGGESTED_UNIT: unit}
@@ -92,6 +118,19 @@ def async_delete_unit_issue(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 @callback
+def async_withdraw_outdated_unit_issue(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Withdraw the message when it no longer describes the setting, whether or not Nocturne answers."""
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, _issue_id(entry))
+    if issue is None:
+        return
+    told = (issue.translation_placeholders or {}).get("current_unit")
+    if glucose_units_setting(entry.options) != GLUCOSE_UNITS_SAME or told != glucose_unit(
+        entry.options
+    ):
+        async_delete_unit_issue(hass, entry)
+
+
+@callback
 def async_watch_nocturne_unit(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -103,7 +142,6 @@ def async_watch_nocturne_unit(
     It only opens a repair message. The unit changes when the person saves the setting again.
     """
     if glucose_units_setting(entry.options) != GLUCOSE_UNITS_SAME:
-        async_delete_unit_issue(hass, entry)
         return
     shown = glucose_unit(entry.options)
 

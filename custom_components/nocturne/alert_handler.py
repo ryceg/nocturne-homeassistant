@@ -158,12 +158,12 @@ class NocturneAlertHandler:
         return False
 
     def _build_message(self, payload: dict[str, Any]) -> str:
-        glucose = payload["glucoseValue"]
+        glucose = glucose_text(payload["glucoseValue"], self._glucose_unit)
         trend = payload["trend"]
         rule_name = payload["ruleName"]
         if glucose is None:
             return rule_name
-        message = f"{rule_name}: Glucose is {glucose_text(glucose, self._glucose_unit)}"
+        message = f"{rule_name}: Glucose is {glucose}"
         return f"{message} {trend}" if trend else message
 
     def _map_push_severity(self, severity: str) -> dict[str, Any]:

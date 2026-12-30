@@ -188,6 +188,9 @@ class NocturneOptionsFlowHandler(OptionsFlowWithReload):
     ) -> ConfigFlowResult:
         """Say that the unit stays as it is, because Nocturne did not give one."""
         if user_input is not None:
+            if glucose_unit(self._new_options) != glucose_unit(self.config_entry.options):
+                # The unit changed elsewhere while this form was open.
+                return await self.async_step_confirm_unit()
             return self.async_create_entry(title="", data=self._new_options)
         return self.async_show_form(
             step_id="unit_not_read",

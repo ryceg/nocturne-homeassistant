@@ -34,6 +34,8 @@ GLUCOSE_UNITS_MGDL = "mg_dl"
 GLUCOSE_UNITS_MMOL = "mmol_l"
 # The unit "Same as Nocturne" stood for when the person saved it.
 CONF_APPLIED_GLUCOSE_UNIT = "applied_glucose_unit"
+# A copy of both in the entry data, which a version from before the setting leaves alone.
+CONF_KEPT_GLUCOSE_UNITS = "kept_glucose_units"
 NOCTURNE_UNIT_CHECK_INTERVAL_SECONDS = 60 * 60
 
 EVENT_NOCTURNE_ALERT = "nocturne_alert"
