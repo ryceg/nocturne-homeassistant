@@ -51,13 +51,23 @@ log_glucose:
           integration: nocturne
     value:
       name: Value
-      description: Glucose value in mg/dL.
+      description: Glucose value, 20 to 600 in mg/dL or 1.1 to 33.3 in mmol/L.
       required: true
       selector:
         number:
-          min: 20
+          min: 1.1
           max: 600
-          unit_of_measurement: mg/dL
+          step: 0.1
+          mode: box
+    unit:
+      name: Unit
+      description: The unit of the value. Without it, the value is mg/dL, whatever the "Glucose units" setting is.
+      default: mg/dL
+      selector:
+        select:
+          options:
+            - mg/dL
+            - mmol/L
     type:
       name: Type
       description: Type of glucose reading.

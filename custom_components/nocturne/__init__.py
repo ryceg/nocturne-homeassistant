@@ -30,6 +30,13 @@ from .const import (
     missing_scopes,
 )
 from .coordinator import DeviceCoordinator, GlucoseCoordinator
+from .glucose_units import (
+    async_delete_unit_issue,
+    async_keep_setting,
+    async_watch_nocturne_unit,
+    async_withdraw_outdated_unit_issue,
+    glucose_unit,
+)
 from .services import async_setup_services
 from .signalr import NocturneSignalRClient
 
@@ -63,6 +70,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: NocturneConfigEntry) -> bool:
     """Set up Nocturne from a config entry."""
+    async_keep_setting(hass, entry)
+    async_withdraw_outdated_unit_issue(hass, entry)
     base_url = entry.data[CONF_INSTANCE_URL]
 
     # Re-register the OAuth implementation so it survives restarts.
@@ -85,7 +94,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: NocturneConfigEntry) -> 
 
     notify_services: list[str] = entry.options.get(CONF_NOTIFY_SERVICES, [])
     instance_name = entry.data.get(CONF_CLIENT_ID, "unknown")
-    alert_handler = NocturneAlertHandler(hass, notify_services, lambda: _display_name(entry))
+    alert_handler = NocturneAlertHandler(
+        hass, notify_services, lambda: _display_name(entry), glucose_unit(entry.options)
+    )
 
     async def _on_glucose_reading(data: dict) -> None:
         glucose_coordinator.async_handle_glucose_push(data)
@@ -118,6 +129,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: NocturneConfigEntry) -> 
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
+    async_watch_nocturne_unit(hass, entry, client, lambda: _display_name(entry))
+
     if missing := missing_scopes(entry.data):
         _LOGGER.info(
             "Nocturne now requests scopes %s; starting reauthentication", ", ".join(missing)
@@ -138,4 +151,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: NocturneConfigEntry) ->
     """Unload a config entry."""
     if unload_ok := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         await entry.runtime_data.signalr_client.stop()
+        if entry.disabled_by is not None:
+            async_delete_unit_issue(hass, entry)
     return unload_ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: NocturneConfigEntry) -> None:
+    """Withdraw what a removed entry left in the repairs."""
+    async_delete_unit_issue(hass, entry)

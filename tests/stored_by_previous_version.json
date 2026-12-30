@@ -1,0 +1,139 @@
+{
+  "core.config_entries": {
+    "version": 1,
+    "minor_version": 5,
+    "key": "core.config_entries",
+    "data": {
+      "entries": [
+        {
+          "created_at": "2026-12-30T08:12:38.923413+00:00",
+          "data": {
+            "auth_implementation": "nocturne",
+            "authorize_url": "https://nocturne.example.com/oauth/authorize",
+            "client_id": "invented-client",
+            "instance_url": "https://nocturne.example.com",
+            "redirect_uri": "https://ha.example.com/auth/external/callback",
+            "requested_scopes": [
+              "glucose.readwrite",
+              "treatments.readwrite",
+              "devices.read",
+              "therapy.read",
+              "reports.read",
+              "heartrate.readwrite",
+              "stepcount.readwrite",
+              "alerts.readwrite"
+            ],
+            "token": {
+              "access_token": "a",
+              "expires_at": 4102444800.0,
+              "expires_in": 360000,
+              "refresh_token": "b",
+              "token_type": "Bearer"
+            },
+            "token_url": "https://nocturne.example.com/oauth/token"
+          },
+          "disabled_by": null,
+          "discovery_keys": {},
+          "domain": "nocturne",
+          "entry_id": "01STOREDBYPREVIOUSVERSION0",
+          "minor_version": 1,
+          "modified_at": "2026-12-30T08:12:38.923415+00:00",
+          "options": {},
+          "pref_disable_new_entities": false,
+          "pref_disable_polling": false,
+          "source": "user",
+          "subentries": [],
+          "title": "Nocturne",
+          "unique_id": "https://nocturne.example.com",
+          "version": 1
+        }
+      ]
+    }
+  },
+  "core.entity_registry": {
+    "version": 1,
+    "minor_version": 19,
+    "key": "core.entity_registry",
+    "data": {
+      "entities": [
+        {
+          "aliases": [],
+          "area_id": null,
+          "categories": {},
+          "capabilities": {
+            "state_class": "measurement"
+          },
+          "config_entry_id": "01STOREDBYPREVIOUSVERSION0",
+          "config_subentry_id": null,
+          "created_at": "2026-12-30T08:13:25.247149+00:00",
+          "device_class": null,
+          "device_id": "ea6786f19569328038638ed14dc24c07",
+          "disabled_by": null,
+          "entity_category": null,
+          "entity_id": "sensor.nocturne_current_glucose",
+          "hidden_by": null,
+          "icon": null,
+          "id": "f9dd4c3c24196a78ae91783d3e952cb3",
+          "has_entity_name": true,
+          "labels": [],
+          "modified_at": "2026-12-30T08:13:25.247417+00:00",
+          "name": null,
+          "options": {
+            "sensor": {
+              "suggested_display_precision": 0
+            }
+          },
+          "original_device_class": "blood_glucose_concentration",
+          "original_icon": "mdi:diabetes",
+          "original_name": "Current Glucose",
+          "platform": "nocturne",
+          "suggested_object_id": null,
+          "supported_features": 0,
+          "translation_key": "current_glucose",
+          "unique_id": "01STOREDBYPREVIOUSVERSION0_current_glucose",
+          "previous_unique_id": null,
+          "unit_of_measurement": "mg/dL"
+        },
+        {
+          "aliases": [],
+          "area_id": null,
+          "categories": {},
+          "capabilities": {
+            "state_class": "measurement"
+          },
+          "config_entry_id": "01STOREDBYPREVIOUSVERSION0",
+          "config_subentry_id": null,
+          "created_at": "2026-12-30T08:13:25.248291+00:00",
+          "device_class": null,
+          "device_id": "ea6786f19569328038638ed14dc24c07",
+          "disabled_by": null,
+          "entity_category": null,
+          "entity_id": "sensor.nocturne_predicted_bg",
+          "hidden_by": null,
+          "icon": null,
+          "id": "da9c725dca62a13ba3b11ae21503560f",
+          "has_entity_name": true,
+          "labels": [],
+          "modified_at": "2026-12-30T08:13:25.248388+00:00",
+          "name": null,
+          "options": {
+            "sensor": {
+              "suggested_display_precision": 0
+            }
+          },
+          "original_device_class": "blood_glucose_concentration",
+          "original_icon": "mdi:crystal-ball",
+          "original_name": "Predicted BG",
+          "platform": "nocturne",
+          "suggested_object_id": null,
+          "supported_features": 0,
+          "translation_key": "predicted_bg",
+          "unique_id": "01STOREDBYPREVIOUSVERSION0_predicted_bg",
+          "previous_unique_id": null,
+          "unit_of_measurement": "mg/dL"
+        }
+      ],
+      "deleted_entities": []
+    }
+  }
+}

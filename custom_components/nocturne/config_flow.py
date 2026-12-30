@@ -20,11 +20,14 @@ from homeassistant.helpers.config_entry_oauth2_flow import (
     LocalOAuth2ImplementationWithPkce,
 )
 from homeassistant.helpers.network import NoURLAvailableError, get_url
+from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig, SelectSelectorMode
 
 from .api import NocturneApiClient
 from .const import (
+    CONF_APPLIED_GLUCOSE_UNIT,
     CONF_AUTHORIZE_URL,
     CONF_CLIENT_ID,
+    CONF_GLUCOSE_UNITS,
     CONF_INSTANCE_URL,
     CONF_NOTIFY_SERVICES,
     CONF_REDIRECT_URI,
@@ -33,10 +36,22 @@ from .const import (
     DEFAULT_SCOPES,
     DEFAULT_TITLE,
     DOMAIN,
+    GLUCOSE_UNITS_MGDL,
+    GLUCOSE_UNITS_MMOL,
+    GLUCOSE_UNITS_SAME,
     SOFTWARE_ID,
 )
+from .glucose_units import MGDL, glucose_unit, glucose_units_setting
 
 _LOGGER = logging.getLogger(__name__)
+
+GLUCOSE_UNITS_SELECTOR = SelectSelector(
+    SelectSelectorConfig(
+        options=[GLUCOSE_UNITS_SAME, GLUCOSE_UNITS_MGDL, GLUCOSE_UNITS_MMOL],
+        mode=SelectSelectorMode.LIST,
+        translation_key="glucose_units",
+    )
+)
 
 
 def _external_callback_uri(hass: HomeAssistant) -> str:
@@ -105,14 +120,27 @@ class NocturneOAuth2Implementation(LocalOAuth2ImplementationWithPkce):
 
 
 class NocturneOptionsFlowHandler(OptionsFlowWithReload):
-    """Handle options flow for Nocturne: lets users pick notify services."""
+    """Handle options flow for Nocturne: the glucose units and the notify services."""
+
+    def __init__(self) -> None:
+        self._new_options: dict[str, Any] = {}
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Show the form for selecting notification services."""
+        """Show the settings. A change of the glucose unit is confirmed before it is saved."""
+        options = self.config_entry.options
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            self._new_options = dict(user_input)
+            if user_input[CONF_GLUCOSE_UNITS] == GLUCOSE_UNITS_SAME:
+                client = NocturneApiClient(self.config_entry.data[CONF_INSTANCE_URL])
+                read = await client.get_glucose_unit()
+                self._new_options[CONF_APPLIED_GLUCOSE_UNIT] = read or glucose_unit(options)
+                if read is None and glucose_units_setting(options) != GLUCOSE_UNITS_SAME:
+                    return await self.async_step_unit_not_read()
+            if glucose_unit(self._new_options) != glucose_unit(options):
+                return await self.async_step_confirm_unit()
+            return self.async_create_entry(title="", data=self._new_options)
 
         # Build a dict of available notify.* services
         notify_services: dict[str, str] = {}
@@ -134,8 +162,39 @@ class NocturneOptionsFlowHandler(OptionsFlowWithReload):
                     ): vol.All(
                         cv.multi_select(notify_services),
                     ),
+                    vol.Required(
+                        CONF_GLUCOSE_UNITS, default=glucose_units_setting(options)
+                    ): GLUCOSE_UNITS_SELECTOR,
                 }
             ),
+        )
+
+    async def async_step_confirm_unit(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Warn about automations before the unit changes."""
+        if user_input is not None:
+            return self.async_create_entry(title="", data=self._new_options)
+        return self.async_show_form(
+            step_id="confirm_unit",
+            description_placeholders={
+                "current_unit": glucose_unit(self.config_entry.options),
+                "new_unit": glucose_unit(self._new_options),
+            },
+        )
+
+    async def async_step_unit_not_read(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Say that the unit stays as it is, because Nocturne did not give one."""
+        if user_input is not None:
+            if glucose_unit(self._new_options) != glucose_unit(self.config_entry.options):
+                # The unit changed elsewhere while this form was open.
+                return await self.async_step_confirm_unit()
+            return self.async_create_entry(title="", data=self._new_options)
+        return self.async_show_form(
+            step_id="unit_not_read",
+            description_placeholders={"unit": glucose_unit(self._new_options)},
         )
 
 
@@ -156,6 +215,8 @@ class NocturneOAuth2FlowHandler(AbstractOAuth2FlowHandler, domain=DOMAIN):
         self._discovery: dict[str, Any] | None = None
         self._authorize_url: str | None = None
         self._token_url: str | None = None
+        self._glucose_units = GLUCOSE_UNITS_SAME
+        self._entry_data: dict[str, Any] = {}
 
     @property
     def logger(self) -> logging.Logger:
@@ -172,6 +233,7 @@ class NocturneOAuth2FlowHandler(AbstractOAuth2FlowHandler, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            self._glucose_units = user_input[CONF_GLUCOSE_UNITS]
             try:
                 redirect_uri = registration_redirect_uri(self.hass)
             except NoURLAvailableError:
@@ -236,7 +298,12 @@ class NocturneOAuth2FlowHandler(AbstractOAuth2FlowHandler, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema(
-                {vol.Required(CONF_INSTANCE_URL): str}
+                {
+                    vol.Required(CONF_INSTANCE_URL): str,
+                    vol.Required(
+                        CONF_GLUCOSE_UNITS, default=self._glucose_units
+                    ): GLUCOSE_UNITS_SELECTOR,
+                }
             ),
             errors=errors or {},
         )
@@ -274,7 +341,31 @@ class NocturneOAuth2FlowHandler(AbstractOAuth2FlowHandler, domain=DOMAIN):
         data[CONF_AUTHORIZE_URL] = self._authorize_url
         data[CONF_TOKEN_URL] = self._token_url
         data[CONF_REDIRECT_URI] = self.flow_impl.redirect_uri
-        return self.async_create_entry(title=DEFAULT_TITLE, data=data)
+        self._entry_data = data
+        options = {CONF_GLUCOSE_UNITS: self._glucose_units}
+        if self._glucose_units == GLUCOSE_UNITS_SAME:
+            unit = await NocturneApiClient(self._instance_url).get_glucose_unit()
+            if unit is None:
+                return await self.async_step_unit_not_read()
+            options[CONF_APPLIED_GLUCOSE_UNIT] = unit
+        return self._create_entry(options)
+
+    async def async_step_unit_not_read(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Say that glucose starts in mg/dL, because Nocturne did not give a unit."""
+        if user_input is not None:
+            return self._create_entry(
+                {CONF_GLUCOSE_UNITS: self._glucose_units, CONF_APPLIED_GLUCOSE_UNIT: MGDL}
+            )
+        return self.async_show_form(
+            step_id="unit_not_read", description_placeholders={"unit": MGDL}
+        )
+
+    def _create_entry(self, options: dict[str, Any]) -> ConfigFlowResult:
+        return self.async_create_entry(
+            title=DEFAULT_TITLE, data=self._entry_data, options=options
+        )
 
     async def _fetch_discovery(
         self, session: ClientSession, url: str
