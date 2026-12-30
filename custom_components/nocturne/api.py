@@ -7,6 +7,7 @@ import logging
 import time
 from datetime import date, datetime
 
+from homeassistant.const import UnitOfBloodGlucoseConcentration
 from nocturne_py import (
     ApiClient,
     ApiException,
@@ -47,6 +48,17 @@ from .auth import TokenProvider
 _LOGGER = logging.getLogger(__name__)
 
 DAILY_SUMMARY_CACHE_SECONDS = 30 * 60
+GLUCOSE_UNIT_TIMEOUT_SECONDS = 10
+
+
+def _parse_glucose_unit(units: object) -> str | None:
+    """Read a units string by its letters alone, as Nocturne does; None for anything else."""
+    letters = "".join(filter(str.isalpha, units)).lower() if isinstance(units, str) else ""
+    if letters in ("mmol", "mmoll"):
+        return UnitOfBloodGlucoseConcentration.MILLIMOLE_PER_LITER.value
+    if letters in ("mgdl", "mg"):
+        return UnitOfBloodGlucoseConcentration.MILLIGRAMS_PER_DECILITER.value
+    return None
 
 
 class NocturneApiClient:
@@ -84,6 +96,24 @@ class NocturneApiClient:
             return await asyncio.to_thread(_call)
         except (OpenApiException, HTTPError, OSError):
             return False
+
+    async def get_glucose_unit(self) -> str | None:
+        """Read the unit the Nocturne account shows glucose in, or None when it cannot be read.
+
+        The status endpoint answers without a token, so this needs no scope.
+        """
+
+        def _call() -> str | None:
+            with self._client() as client:
+                settings = StatusApi(client).status_get_status().settings or {}
+                return _parse_glucose_unit(settings.get("units"))
+
+        try:
+            async with asyncio.timeout(GLUCOSE_UNIT_TIMEOUT_SECONDS):
+                return await asyncio.to_thread(_call)
+        except (OpenApiException, HTTPError, OSError, ValueError) as err:
+            _LOGGER.debug("Could not read the glucose unit of Nocturne: %s", type(err).__name__)
+            return None
 
     async def get_latest_glucose(self) -> SensorGlucose | None:
         """Fetch the most recent sensor glucose reading."""

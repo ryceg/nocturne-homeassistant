@@ -13,6 +13,7 @@ from .const import (
     EVENT_NOCTURNE_ALERT_ACKNOWLEDGED,
     EVENT_NOCTURNE_ALERT_RESOLVED,
 )
+from .glucose_units import glucose_text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,10 +52,17 @@ def _acknowledged_excursions(payload: dict[str, Any]) -> list[str]:
 
 
 class NocturneAlertHandler:
-    def __init__(self, hass: HomeAssistant, notify_services: list[str], display_name: Callable[[], str]) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        notify_services: list[str],
+        display_name: Callable[[], str],
+        glucose_unit: str,
+    ) -> None:
         self._hass = hass
         self._notify_services = notify_services
         self._display_name = display_name
+        self._glucose_unit = glucose_unit
         self._recent_dispatches: dict[tuple[str, str], float] = {}
         self._open_rule_names: dict[str, str] = {}
 
@@ -155,7 +163,7 @@ class NocturneAlertHandler:
         rule_name = payload["ruleName"]
         if glucose is None:
             return rule_name
-        message = f"{rule_name}: Glucose is {glucose} mg/dL"
+        message = f"{rule_name}: Glucose is {glucose_text(glucose, self._glucose_unit)}"
         return f"{message} {trend}" if trend else message
 
     def _map_push_severity(self, severity: str) -> dict[str, Any]:

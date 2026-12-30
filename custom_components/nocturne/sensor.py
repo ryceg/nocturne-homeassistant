@@ -21,6 +21,7 @@ from homeassistant.helpers.update_coordinator import (
 
 from . import NocturneConfigEntry
 from .const import DOMAIN
+from .glucose_units import async_apply_unit, glucose_unit
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -185,10 +186,13 @@ class NocturneSensor(CoordinatorEntity, SensorEntity):
         coordinator: DataUpdateCoordinator,
         description: NocturneSensorDescription,
         entry_id: str,
+        shown_glucose_unit: str,
     ) -> None:
         super().__init__(coordinator)
         self.entity_description = description
         self._attr_unique_id = f"{entry_id}_{description.key}"
+        if description.device_class is SensorDeviceClass.BLOOD_GLUCOSE_CONCENTRATION:
+            self._attr_suggested_unit_of_measurement = shown_glucose_unit
         if description.enum_options is not None:
             self._attr_options = description.enum_options
         self._attr_device_info = {
@@ -217,6 +221,10 @@ async def async_setup_entry(
 ) -> None:
     """Set up every Nocturne sensor; each stays unavailable until its data arrives."""
     data = entry.runtime_data
+    unit = glucose_unit(entry.options)
+    for desc in ALL_SENSORS:
+        if desc.device_class is SensorDeviceClass.BLOOD_GLUCOSE_CONCENTRATION:
+            async_apply_unit(hass, f"{entry.entry_id}_{desc.key}", unit)
     async_add_entities(
         NocturneSensor(
             data.glucose_coordinator
@@ -224,6 +232,7 @@ async def async_setup_entry(
             else data.device_coordinator,
             desc,
             entry.entry_id,
+            unit,
         )
         for desc in ALL_SENSORS
     )

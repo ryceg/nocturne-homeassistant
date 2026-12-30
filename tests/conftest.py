@@ -140,6 +140,7 @@ def make_api_client() -> AsyncMock:
     client.create_carb_intake.return_value = MagicMock()
     client.create_bolus.return_value = MagicMock()
     client.create_state_span.return_value = MagicMock()
+    client.get_glucose_unit.return_value = "mg/dL"
     return client
 
 
@@ -211,8 +212,10 @@ async def deliver(client: NocturneSignalRClient, event: str, payload: object) ->
     await handlers[event](payload)
 
 
-def make_alert_handler(hass: HomeAssistant, *notify_services: str) -> NocturneAlertHandler:
-    return NocturneAlertHandler(hass, list(notify_services), lambda: "test-hub")
+def make_alert_handler(
+    hass: HomeAssistant, *notify_services: str, unit: str = "mg/dL"
+) -> NocturneAlertHandler:
+    return NocturneAlertHandler(hass, list(notify_services), lambda: "test-hub", unit)
 
 
 class Notifications:

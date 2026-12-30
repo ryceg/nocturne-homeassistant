@@ -5,12 +5,20 @@
         "title": "Connect to Nocturne",
         "description": "Enter the URL of your Nocturne instance.",
         "data": {
-          "instance_url": "Instance URL"
+          "instance_url": "Instance URL",
+          "glucose_units": "Glucose units"
+        },
+        "data_description": {
+          "glucose_units": "The unit for glucose sensors and alert texts. If this instance was set up here before: Check your automations first. A limit such as 70 means something else in mmol/L."
         }
       },
       "reauth_confirm": {
         "title": "Reauthenticate Nocturne",
         "description": "Sign in to your Nocturne instance again to renew access for {name}."
+      },
+      "unit_not_read": {
+        "title": "Glucose units",
+        "description": "The unit of Nocturne could not be read. Glucose is shown in {unit}. When the unit can be read and is different, a message appears in the repairs of Home Assistant. You can change the unit in the options of the integration."
       }
     },
     "error": {
@@ -37,11 +45,23 @@
   "options": {
     "step": {
       "init": {
-        "title": "Nocturne Alert Settings",
-        "description": "Configure which notification services receive Nocturne alerts.",
+        "title": "Nocturne settings",
+        "description": "Choose the unit for glucose, and the notification services that receive Nocturne alerts.",
         "data": {
-          "notify_services": "Notification services"
+          "notify_services": "Notification services",
+          "glucose_units": "Glucose units"
+        },
+        "data_description": {
+          "glucose_units": "The unit for glucose sensors and alert texts. A unit that you set on an entity stays. Check your automations first. A limit such as 70 means something else in mmol/L."
         }
+      },
+      "confirm_unit": {
+        "title": "Change glucose to {new_unit}?",
+        "description": "Check your automations first. A limit such as 70 means something else in mmol/L.\n\nGlucose sensors and alert texts change from {current_unit} to {new_unit} when you submit. To change nothing, close this window."
+      },
+      "unit_not_read": {
+        "title": "Glucose units",
+        "description": "The unit of Nocturne could not be read. Glucose stays in {unit}. When the unit can be read and is different, a message appears in the repairs of Home Assistant."
       }
     }
   },
@@ -124,7 +144,11 @@
         },
         "value": {
           "name": "Value",
-          "description": "Glucose value in mg/dL."
+          "description": "Glucose value, 20 to 600 in mg/dL or 1.1 to 33.3 in mmol/L."
+        },
+        "unit": {
+          "name": "Unit",
+          "description": "The unit of the value. Without it, the value is mg/dL, whatever the \"Glucose units\" setting is."
         },
         "type": {
           "name": "Type",
@@ -181,6 +205,24 @@
     },
     "entry_not_loaded": {
       "message": "The Nocturne entry {title} is not loaded."
+    },
+    "glucose_out_of_range": {
+      "message": "{value} {unit} is outside the limits of {low} to {high} {unit}. Nothing was logged. Check the value and its unit."
+    }
+  },
+  "selector": {
+    "glucose_units": {
+      "options": {
+        "same_as_nocturne": "Same as Nocturne",
+        "mg_dl": "mg/dL",
+        "mmol_l": "mmol/L"
+      }
+    }
+  },
+  "issues": {
+    "nocturne_unit_differs": {
+      "title": "Nocturne shows glucose in {nocturne_unit}, Home Assistant in {current_unit}",
+      "description": "{name} uses {nocturne_unit}. Home Assistant still shows glucose in {current_unit}, so that your automations keep working.\n\nTo change to {nocturne_unit}, open the options of the Nocturne integration and submit them with \"Same as Nocturne\". Check your automations first. A limit such as 70 means something else in mmol/L.\n\nTo keep {current_unit} and close this message, choose {current_unit} in the options."
     }
   }
 }

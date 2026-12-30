@@ -95,7 +95,13 @@ async def _finish_user_flow(hass, hass_client_no_auth, aioclient_mock, flow_id, 
     resp = await client.get(f"/auth/external/callback?code=auth-code&state={query['state'][0]}")
     assert resp.status == 200
     aioclient_mock.post(f"{instance_url}/oauth/token", json=NEW_TOKEN)
-    with patch("custom_components.nocturne.async_setup_entry", return_value=True):
+    with (
+        patch("custom_components.nocturne.async_setup_entry", return_value=True),
+        patch(
+            "custom_components.nocturne.config_flow.NocturneApiClient.get_glucose_unit",
+            return_value="mg/dL",
+        ),
+    ):
         result = await hass.config_entries.flow.async_configure(flow_id)
         await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
