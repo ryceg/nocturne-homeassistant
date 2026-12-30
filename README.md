@@ -1,6 +1,6 @@
 # Nocturne for Home Assistant
 
-A [HACS](https://hacs.xyz/) custom integration that connects [Home Assistant](https://www.home-assistant.io/) to [Nocturne](https://github.com/nightscout/nocturne), a diabetes management API.
+A custom integration that connects [Home Assistant](https://www.home-assistant.io/) to [Nocturne](https://github.com/nightscout/nocturne), a diabetes management API.
 
 ## Features
 
@@ -12,12 +12,35 @@ A [HACS](https://hacs.xyz/) custom integration that connects [Home Assistant](ht
 
 ## Installation
 
-1. Install [HACS](https://hacs.xyz/) if you haven't already
-2. Add this repository as a custom repository in HACS (Integration category)
-3. Install "Nocturne" from HACS
-4. Restart Home Assistant
-5. Go to Settings > Devices & Services > Add Integration > Nocturne
-6. Enter your Nocturne instance URL and complete the OAuth flow
+The version of Home Assistant decides where you add Nocturne. To see the version, open **Settings**, and then **About**, in Home Assistant.
+
+The address of the repository is `https://github.com/ryceg/nocturne-homeassistant`.
+
+### Version 2026.11 or later: the Marketplace
+
+This needs a GitHub account. If it is not connected, the Marketplace tells you to connect it. A free account is sufficient.
+
+1. Open **Settings**, and then **Marketplace**. Only an administrator sees it. The first time, it shows a warning. Read it and accept it.
+2. In the upper-right corner, select **Add from link**. Paste the address in **GitHub link**, and select **Add**. If it asks for the type, select **Integration**.
+3. Open the page of Nocturne. Select **Install**, and then **Install** again in the box that opens.
+4. The setup of Nocturne then opens by itself. If it does not, look in **Settings**, then **System**, then **Repairs**. If a restart is necessary, a repair there says so and can do it.
+
+### Version 2026.10 or older: HACS
+
+1. If you do not have [HACS](https://hacs.xyz/), install it first.
+2. In HACS, select the three dots in the top right corner, and then **Custom repositories**. Paste the address, select the type **Integration**, and select **ADD**.
+3. Find Nocturne and download it. Then restart Home Assistant.
+
+When Home Assistant gets version 2026.11, HACS moves into the Marketplace, with the repositories that you added.
+
+### Connect to Nocturne
+
+1. If the setup of Nocturne is open, use it. If not, go to **Settings**, then **Devices & services**, and add an integration. Search for Nocturne and select it.
+2. In **Instance URL**, enter the address of your Nocturne site.
+3. In **Glucose units**, select **Same as Nocturne**, or one of the two units.
+4. A page of Nocturne opens. Sign in, and select **Approve**.
+
+If a message is about an external URL, Nocturne must know the way back to Home Assistant. Set an external URL in Home Assistant, for example `https://homeassistant.example.com`, or turn on My Home Assistant. Then try again.
 
 ## Glucose units
 
